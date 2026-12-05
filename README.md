@@ -30,6 +30,8 @@ Played over MIDI by a script and recorded from the unit's own USB audio; only th
 2. Play. A held key rings for the `decay` time; after key-up `damp` shortens the ring. Harder notes are brighter, with a louder click. Loudness, the envelope and pan are the unit's own, as for every engine.
 3. Press **T1** for the page.
 
+[gangsa/manual.md](gangsa/manual.md) has the steps card by card; the install page shows it beside the pack.
+
 | Knob | Value | What it does |
 | --- | --- | --- |
 | blue | `material` | The instrument, 0 to 7: saron, gender, bonang, gong, gambang, mbira, bell, bowl. Taken at each strike |
@@ -97,6 +99,8 @@ All three with the `tuning` pack on gamelan / slendro. Played over MIDI by a scr
 
 With the `tuning` pack on gamelan / pelog the first three maps are the pelog modes selisir, tembung and sunaren, and on a slendro tuning a map gives slendro's five tones. With no tuning the maps are pentatonic scales. The table of maps and tunings is in [the guide](docs/kotekan.md#maps-tunings-and-sounds).
 
+[kotekan/manual.md](kotekan/manual.md) has the steps card by card; the install page shows it beside the pack.
+
 ### Status
 
 **Tried on a unit** on 2026-11-25: OS 1.7.3, open-field 0.19 (base 37); it also starts on open-field 0.21 (base 39). The tests were run by remote control over USB: keys and knobs sent as MIDI, the unit's log, its USB audio, and a webcam on the screen.
@@ -132,6 +136,14 @@ gangsa's ten sounds reach the sound list in two starts. At the first start with 
 | `kotekan.pack` | The kotekan pack, version 3 |
 | `source/gangsa/` | gangsa's source: the sound code (`gangsa_core.h`), the pack (`gangsa.cpp`), `recipe.json`, the page's picture and the ten sound files |
 | `source/kotekan/` | kotekan's source: the figures and the player (`kotekan_core.h`), the pack (`kotekan.cpp`), `recipe.json` and the page's picture |
+| [gangsa/manual.md](gangsa/manual.md) | gangsa's manual, card by card, as the install page shows it |
+| [gangsa/changes.json](gangsa/changes.json) | gangsa's notes for the install page |
+| `gangsa/picture.png` | The tile picture the install page shows for the pack |
+| `gangsa/pictures/` | The pictures of gangsa's manual |
+| [kotekan/manual.md](kotekan/manual.md) | kotekan's manual, card by card, as the install page shows it |
+| [kotekan/changes.json](kotekan/changes.json) | kotekan's notes for the install page |
+| `kotekan/picture.png` | The tile picture the install page shows for the pack |
+| `kotekan/pictures/` | The pictures of kotekan's manual |
 | [docs/gangsa.md](docs/gangsa.md) | gangsa's guide: the values, the materials, the sounds, the page, the measurements |
 | [docs/kotekan.md](docs/kotekan.md) | kotekan's guide: playing it, the styles note by note, the maps, the clock |
 | [media/gangsa-saron.jpg](media/gangsa-saron.jpg), [media/gangsa-gong.jpg](media/gangsa-gong.jpg) | Photos of gangsa's page on the unit's screen, with the `saron` and the `gong` sound |
