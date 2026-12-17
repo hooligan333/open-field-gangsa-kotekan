@@ -46,6 +46,10 @@ static inline kc_u32 kc_style(kc_u32 s) { kc_u32 v = s & 15u; return v < (kc_u32
 static inline kc_u32 kc_map(kc_u32 s) { kc_u32 v = s >> 4 & 15u; return v < (kc_u32)KC_MAPS ? v : (kc_u32)KC_DEFAULT_MAP; }
 static inline kc_u32 kc_rate(kc_u32 s) { kc_u32 v = s >> 8 & 15u; return v < (kc_u32)KC_RATES ? v : (kc_u32)KC_DEFAULT_RATE; }
 static inline kc_u32 kc_parts(kc_u32 s) { kc_u32 v = s >> 12 & 15u; return v < (kc_u32)KC_PARTS ? v : (kc_u32)KC_DEFAULT_PARTS; }
+// Hold (version 5): a bit beside the settings, never kept. With it, the key let go last carries the figure on after
+// every key is up; a new key moves it as before. Without it, everything is as version 4.
+enum { KC_HOLD = 65536 };
+static inline kc_u32 kc_hold(kc_u32 s) { return s >> 16 & 1u; }
 
 // ---- degrees of a map
 // A note's degree: the nearest key of the map (a tie goes to the lower key), counted five to an octave from the C
@@ -178,16 +182,18 @@ struct KcPlayer {
     KcSound sound[KC_SOUNDING]; kc_u32 sounding; // the notes this player has on
     kc_u32 epoch;                                // bumped by every stop and every silence: a decision made before is stale
     kc_u32 steps, starts, skipped;               // counts (skipped: steps that came late, ticks missed)
+    KcHeld latched; kc_u32 latch;                // the newest key held, or with none the one let go last; 1 while it may carry the figure (hold)
     // what the page shows, single words: the steps of two cycles (index slot, shown_n of them), each
     // polos | sangsih << 8 as degrees above the pokok + KC_SHOWN_ZERO, 0 a rest; the step's slot; the pokok's note + 1
     volatile kc_u32 shown[KC_SHOWN], shown_slot, shown_n, shown_pokok, shown_degree;
 };
 
-static inline void kc_reset(KcPlayer* p) {       // word by word: no memset
-    p->holding = 0; p->running = 0; p->k = 0; p->slot = 0;
-    p->counted = 0; p->last_count = 0; p->last_pulse = 0; p->phase = 0; p->eighth = 0; p->last_idx = 0; p->last_len = 0;
+static inline void kc_reset(KcPlayer* p) {       // word by word: no memset; these words last first (see below)
+    p->last_len = 0; p->last_idx = 0; p->eighth = 0; p->phase = 0; p->last_pulse = 0; p->last_count = 0; p->counted = 0;
+    p->slot = 0; p->k = 0; p->running = 0; p->holding = 0;   // first first, their stores compiled equal a run of the stock firmware's
     p->cur = 0; p->cur_map = -1; p->velocity = 0; p->fig.init = 0; p->fig.cell = 0; p->fig.pos = 0; p->fig.dir = 1;
     p->sounding = 0; p->epoch = p->epoch + 1u;
+    p->latch = 0; p->latched.from = 0; p->latched.place = 0; p->latched.note = 0; p->latched.velocity = 0;   // hold (version 5)
     for (kc_u32 i = 0; i < (kc_u32)KC_SHOWN; ++i) p->shown[i] = 0;
     p->shown_slot = 0; p->shown_n = 8; p->shown_pokok = 0;
 }
@@ -203,6 +209,10 @@ static inline void kc_key(KcPlayer* p, int down, kc_u32 from, kc_u32 place, kc_u
         ++j;
     }
     p->holding = j;
+    if (j) {                                     // hold: the newest key still held is the one to carry on (v5)
+        const KcHeld* n = &p->held[j - 1u];
+        p->latched.from = n->from; p->latched.place = n->place; p->latched.note = n->note; p->latched.velocity = n->velocity;
+    }
     if (!down || note > 127u || velocity == 0 || velocity > 127u) return;
     if (p->holding == (kc_u32)KC_HELD) {         // full: the oldest let go (its up then changes nothing)
         for (kc_u32 i = 1; i < (kc_u32)KC_HELD; ++i) { p->held[i - 1].from = p->held[i].from; p->held[i - 1].place = p->held[i].place; p->held[i - 1].note = p->held[i].note; p->held[i - 1].velocity = p->held[i].velocity; }
@@ -210,7 +220,14 @@ static inline void kc_key(KcPlayer* p, int down, kc_u32 from, kc_u32 place, kc_u
     }
     KcHeld* h = &p->held[p->holding++];
     h->from = (kc_u8)from; h->place = (kc_u8)place; h->note = (kc_u8)note; h->velocity = (kc_u8)velocity;
+    p->latched.from = h->from; p->latched.place = h->place; p->latched.note = h->note; p->latched.velocity = h->velocity;
+    p->latch = 1;
 }
+
+// The pokok: the newest key held, or with none held the key let go last (only while kc_active says so).
+static inline const KcHeld* kc_pokok(const KcPlayer* p) { return p->holding ? &p->held[p->holding - 1u] : &p->latched; }
+// A figure may run: a key is held, or hold is on and the key let go last still carries it.
+static inline int kc_active(const KcPlayer* p, kc_u32 settings) { return p->holding || (kc_hold(settings) && p->latch); }
 
 static inline int kc_has(const KcPlayer* p, int note) {
     for (kc_u32 i = 0; i < p->sounding; ++i) if (p->sound[i].note == note) return 1;
@@ -227,14 +244,21 @@ static inline void kc_end_role(KcPlayer* p, KcActions* a, int all, kc_u32 role) 
 
 // A key event as the pack gets it: the key taken in or out; when the last held key goes up, every note this player
 // has on ends now (a decision made before is stale). The figure stays ready: a key pressed before the next step
-// carries it on toward the new tone; at that step with no key held it ends.
-static inline void kc_key_event(KcPlayer* p, int down, kc_u32 from, kc_u32 place, kc_u32 note, kc_u32 velocity, KcActions* a) {
+// carries it on toward the new tone; at that step with no key held it ends. With hold on (settings' KC_HOLD) the last
+// key up ends nothing: that key carries the figure on.
+static inline void kc_key_event_in(KcPlayer* p, kc_u32 settings, int down, kc_u32 from, kc_u32 place, kc_u32 note, kc_u32 velocity, KcActions* a) {
     kc_actions_clear(p, a);
     kc_key(p, down, from, place, note, velocity);
-    if (down || p->holding || !p->sounding) return;
+    if (down || p->holding) return;
+    if (kc_hold(settings) && p->latch) return;   // held: the figure goes on
+    p->latch = 0;                                // let go without hold: nothing to carry on later
+    if (!p->sounding) return;
     kc_end_role(p, a, 1, 0);
     p->epoch = p->epoch + 1u;
     a->epoch = p->epoch;
+}
+static inline void kc_key_event(KcPlayer* p, int down, kc_u32 from, kc_u32 place, kc_u32 note, kc_u32 velocity, KcActions* a) {
+    kc_key_event_in(p, 0, down, from, place, note, velocity, a);   // hold off: version 4's
 }
 static inline void kc_start(KcPlayer* p, KcActions* a, int note, kc_u32 velocity, kc_u32 role) {
     if (note < 0 || note > 127 || kc_has(p, note) || p->sounding >= (kc_u32)KC_SOUNDING || a->ons >= (kc_u32)KC_SOUNDING) return;
@@ -253,7 +277,7 @@ static inline kc_u32 kc_shown_word(int degree, int cur) {
 // One step of the figure (k in the cycle of n, slot on the page): the last step's figure notes ended, this step's started.
 static inline void kc_step(KcPlayer* p, kc_u32 settings, kc_u32 k, kc_u32 n, kc_u32 slot, KcActions* a) {
     kc_u32 style = kc_style(settings), map = kc_map(settings), parts = kc_parts(settings);
-    const KcHeld* h = &p->held[p->holding - 1u];
+    const KcHeld* h = kc_pokok(p);
     int pend = kc_degree(map, h->note);
     if ((int)map != p->cur_map) { p->cur_map = (int)map; p->cur = pend; p->fig.init = 0; }
     p->velocity = h->velocity;
@@ -316,15 +340,16 @@ static inline void kc_tick(KcPlayer* p, kc_u32 settings, kc_u32 count, kc_u32 pu
     while (slot >= twice) slot -= twice;
     kc_u32 k = slot >= n ? slot - n : slot;
     if (!p->running) {
-        if (!p->holding) return;
+        if (!kc_active(p, settings)) { p->latch = 0; return; }   // nothing to play at this step: a latch hold let go is forgotten (v5)
         p->running = 1; p->fig.init = 0; p->cur_map = -1; ++p->starts;   // a figure begins at this step
         for (kc_u32 i = 0; i < (kc_u32)KC_SHOWN; ++i) p->shown[i] = 0;
         kc_step(p, settings, k, n, slot, a);
         return;
     }
-    if (!p->holding) {                           // every key up: the figure ends at this step
+    if (!kc_active(p, settings)) {               // every key up (and no hold): the figure ends at this step
         kc_end_role(p, a, 1, 0);
         p->running = 0;
+        p->latch = 0;                            // hold let go with no key: what was held is not taken up again
         return;
     }
     if (slot == 0 || p->shown_n != twice) for (kc_u32 i = 0; i < (kc_u32)KC_SHOWN; ++i) p->shown[i] = 0;   // a new pair of cycles
@@ -336,6 +361,20 @@ static inline void kc_silence(KcPlayer* p, KcActions* a) {
     kc_actions_clear(p, a);
     kc_end_role(p, a, 1, 0);
     p->running = 0;
+    p->epoch = p->epoch + 1u;
+    a->epoch = p->epoch;
+}
+
+// Hold switched off (version 5). With no key held every note ends now,
+// as at the last key up without hold (the figure itself ends at its next step, as then), and what hold kept is
+// forgotten; with a key held nothing changes: its up ends everything as without hold, or carries on if hold is
+// switched on again before it.
+static inline void kc_hold_off(KcPlayer* p, KcActions* a) {
+    kc_actions_clear(p, a);
+    if (p->holding) return;                      // a key down plays on, and stays latched if hold comes back (final check 3)
+    p->latch = 0;
+    if (!p->sounding) return;
+    kc_end_role(p, a, 1, 0);
     p->epoch = p->epoch + 1u;
     a->epoch = p->epoch;
 }

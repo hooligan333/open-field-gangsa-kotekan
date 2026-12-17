@@ -9,7 +9,7 @@
 .global op1f_art_kotekan
 .type op1f_art_kotekan, STT_OBJECT
 op1f_art_kotekan:
-    .long 0x31545241, 1, 26179, 3
+    .long 0x31545241, 1, 26670, 5
     .ascii "kotekan"
     .fill 9, 1, 0
 .global op1f_art_kotekan_path
@@ -18,5 +18,5 @@ op1f_art_kotekan_path:
     .fill 48, 1, 0
     .ascii "kotekan-page.svg"
     .fill 8, 1, 0
-    .long 0, 26179, 0x2e21f304    /* examples/kotekan/kotekan-page.svg.make */
+    .long 0, 26670, 0x8f9c6382    /* examples/kotekan/kotekan-page.svg.make */
 .size op1f_art_kotekan, .-op1f_art_kotekan

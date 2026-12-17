@@ -4,12 +4,19 @@
 // it. The logic is core/kotekan_core.h; this file holds it to the base's threads. Compiled for the PC as it is, with
 // OP1F_HOST (host/sim.cpp). Nothing here has run on a unit.
 //
+// Hold (version 5): a click of the orange (fourth) knob on this page turns hold on or off; with it, the last key
+// held carries the figure on after every key is up. Off at every start, never kept. Switched off with no key down,
+// every note ends at the click: the only note calls made from `input` (the base allows note calls there; otherwise
+// this pack's input only records), decided under the mask and made after it, as in `key`.
+//
 // The threads. `key` comes on whatever thread brings the key, the audio thread among them; `tick` on the sequencer
-// thread; `run` on the key thread, a MIDI handler's or the start's; `input` (turns) on the key thread; `shown` and
+// thread; `run` on the key thread, a MIDI handler's or the start's; `input` (turns, the orange knob's click and press)
+// on the key thread; `shown` and
 // `changed` on the display thread outside the frame function. None of them logs, waits or calls anything but the
 // level's note helpers and op1f_mask/op1f_unmask. The player (keys held, the figure, the notes sounding) is
 // read and changed only inside masked sections, with no helper called inside one; the calls come after, from the
-// decisions (KcActions). A stop, or the last key up (which ends every note at once), bumps the player's epoch: a tick whose notes went out after one ends them.
+// decisions (KcActions). A stop, the last key up (which ends every note at once), or hold clicked off with no key
+// down (version 5; the same) bumps the player's epoch: a tick whose notes went out after one ends them.
 // The frame function reads single words only: the settings word it writes, the counts, the page's words.
 //
 // Nothing is divided, nothing of a runtime is called, no float, no 64-bit number, no copy or clear of a block by the
@@ -25,6 +32,7 @@ extern "C" const Op1fCard op1f_card_kotekan OP1F_NAMED("op1f_card_kotekan");
 
 enum { SYNTH = 0, SOURCES = 2, PLACES = 128, PLACE_OF_KEY = 53, ASK = 0, QUIET_FRAMES = 30 };
 enum { FRAME_LEVEL_4 = 40, INPUT_LEVEL_4 = 40, TICK_LEVEL_5 = 32, KEY_LEVEL_5 = 32, KNOBS = 4 };
+enum { CLICK_ORANGE = 57, PRESS_ORANGE = 64 };                       // the fourth knob's click and press (54 + 3, 61 + 3)
 enum { VERSION = 1, TEXT_ROOM = 128, PERIOD_FRAMES = 512, SAID_MOST = 16 };
 enum { W = 480, H = 224, LEFT = 16, RIGHT = 464, TOP = 10, COL = 116, LABEL_Y = 40, VALUE_Y = 52, SUB_Y = 70,
        LANE_X = 28, LANE_DX = 38, LANE_DX12 = 25, DOT = 20, DOT12 = 16, SANG_Y = 90, POLOS_Y = 146, ROW_H = 5, ROWS = 10, ZERO_ROW = 3,
@@ -57,6 +65,8 @@ static volatile u32 live = (u32)KC_DEFAULT_STYLE | (u32)KC_DEFAULT_MAP << 4 | (u
 static volatile u32 keys_taken, notes_on, notes_off, refused, late, silences, runs_on, runs_stop;
 static volatile u32 ticks, tempo, clock_from, restarts;              // tick's alone
 static volatile u32 turned[KNOBS];                                    // input's alone (the key thread)
+static volatile u32 hold_on;                                          // input's alone: 1 while hold is on (version 5)
+static u32 hold_bit() { return hold_on ? (u32)KC_HOLD : 0u; }
 static volatile u32 shown_how, shown_where;                           // shown's alone
 static volatile u32 told;                                             // changed's: one bit for each `how`
 
@@ -103,7 +113,7 @@ extern "C" int kotekan_key(const Op1fKey* e) {
     if (down && (e->note > 127u || e->velocity == 0 || e->velocity > 127u)) return 0;
     KcActions a;
     u32 was = op1f_mask();
-    kc_key_event(&P, (int)down, e->from, (u32)place, e->note, e->velocity, &a);   // the last key up: every note ends now
+    kc_key_event_in(&P, hold_bit(), (int)down, e->from, (u32)place, e->note, e->velocity, &a);   // the last key up: every note ends now, unless held
     if (down) keys_taken = keys_taken + 1u;
     else if (a.offs) silences = silences + 1u;
     op1f_unmask(was);
@@ -121,18 +131,23 @@ extern "C" void kotekan_tick(const Op1fTick* now) {
     clock_from = now->clock;
     KcActions a;
     u32 was = op1f_mask();
-    kc_tick(&P, live, now->count, now->pulse, restart, &a);
+    kc_tick(&P, live | hold_bit(), now->count, now->pulse, restart, &a);
     op1f_unmask(was);
     perform(&a);
 }
 
+// A STOP (a switch-off, a change of sequencer or instrument) is followed by the base ending what sounds: the player
+// forgets its notes and keys and the figure stops. The ON comes late, once after a STOP or after the power-on (with no
+// STOP before it), at the next entry of the sequencer's screen, when ticks and keys may be back and notes sounding; the
+// base ends nothing there, so it is only counted (version 4; version 3 reset here too and hung a note: EMU-PROBE-2026-12-04-late-on.md).
 extern "C" void kotekan_run(unsigned host, unsigned how) OP1F_NAMED("kotekan_run");
 extern "C" void kotekan_run(unsigned host, unsigned how) {
     if (host != (u32)SYNTH) return;
     u32 was = op1f_mask();
-    kc_reset(&P);                                                     // a stop: the base ends what sounds, keys forgotten
-    if (how == (u32)OP1F_RUN_STOP) runs_stop = runs_stop + 1u;
-    else runs_on = runs_on + 1u;
+    if (how == (u32)OP1F_RUN_STOP) {
+        kc_reset(&P);                                                 // the base ends what sounds; keys forgotten
+        runs_stop = runs_stop + 1u;
+    } else runs_on = runs_on + 1u;
     op1f_unmask(was);
 }
 
@@ -150,8 +165,26 @@ extern "C" void kotekan_changed(unsigned where, unsigned which, unsigned how) {
 
 extern "C" int kotekan_input(const Op1fInput* e) OP1F_NAMED("kotekan_input");
 extern "C" int kotekan_input(const Op1fInput* e) {
-    if (e->bytes < (u32)INPUT_LEVEL_4 || !e->mine || e->what != (u32)OP1F_TURN || e->key >= (u32)KNOBS) return 0;
-    turned[e->key] = turned[e->key] + (u32)(e->turn >> 10);           // 1024 a step; more than 0 up
+    if (e->bytes < (u32)INPUT_LEVEL_4 || !e->mine) return 0;
+    if (e->what == (u32)OP1F_TURN) {
+        if (e->key >= (u32)KNOBS) return 0;
+        turned[e->key] = turned[e->key] + (u32)(e->turn >> 10);       // 1024 a step; more than 0 up
+        return 1;
+    }
+    if (e->key != (u32)CLICK_ORANGE && e->key != (u32)PRESS_ORANGE) return 0;
+    if (e->what == (u32)OP1F_UP) return 1;                            // the up of a down taken here
+    if (e->what != (u32)OP1F_DOWN && e->what != (u32)OP1F_DOWN_SHIFT) return 0;
+    if (e->key != (u32)CLICK_ORANGE) return 1;                        // the press itself: taken, nothing more
+    KcActions a;                                                      // a click (pressed, let go, not turned): hold on or off
+    u32 was = op1f_mask();
+    u32 on = hold_on ? 0u : 1u;
+    hold_on = on;
+    if (!on) {                                                        // off with no key down: every note ends at the click
+        kc_hold_off(&P, &a);
+        if (a.offs) silences = silences + 1u;
+    }
+    op1f_unmask(was);
+    if (!on) perform(&a);                                             // note calls from input: the base allows them (H 1380-1400)
     return 1;
 }
 
@@ -219,6 +252,7 @@ static struct {
     u32 value[KNOBS];                                                 // style, map, rate (index), parts
     u32 tape, load_waits, held, held_word, keep_off;
     u32 said_counts, ticks_seen, quiet;
+    u32 hold_seen, hold_lines;                                        // hold as the frame last said it (version 5)
     char text[TEXT_ROOM];
 } st;
 
@@ -352,25 +386,26 @@ static void paint(void* canvas) {
     unsigned hint_colour = MID_GREY;
     if (shown_how & (u32)OP1F_SHOWN_OFF) { hint = "switched off: the sequencer key starts it"; hint_colour = BLUE; }
     else if (st.quiet >= (u32)QUIET_FRAMES) { hint = "no ticks come: press play on the tape"; hint_colour = RED; }
+    else if (hold_on) { hint = "hold on: the last key plays on"; hint_colour = RED; }   // version 5
     op1f_paint_text(canvas, LEFT, HINT_Y, hint, hint_colour, 1);
     if (st.tape && !st.keep_off) paint_right(canvas, RIGHT, HINT_Y, "kept with the tape", MID_GREY, 1);
 }
 
-// ---- the page's picture (kotekan-page.svg, analysis/screens/designs/kotekan/final/DESIGN.md): made once, its 77 parts
-// found once, 64 of them hidden before the page shows; then each frame the page shows, every part set from the state,
+// ---- the page's picture (kotekan-page.svg, analysis/screens/designs/kotekan/final/DESIGN.md): made once, its 78 parts
+// found once, 65 of them hidden before the page shows; then each frame the page shows, every part set from the state,
 // a call only where what it shows changed. Without the picture or any of its parts: paint() above, as before.
 static const char PAGE_PICTURE[] = "kotekan-page.svg";
 enum { N_STY = 0, N_MAP = 4, N_RATE = 8, N_PARTS = 13, N_MDOTS = 17, N_KLIT = 21, N_SAN = 31, N_POL = 43,
        N_STY_PIP = 55, N_MAP_PIP, N_RATE_PIP, N_CLOCK, N_GPOK, N_JUB, N_JUB_HIT, N_MALLET_POL, N_MALLET_SAN, N_PKL_ON,
        N_CYC8, N_CYC12, N_NOW, N_HINT_HOLD, N_HINT_TICKS, N_HINT_OFF, N_POKW, N_POKB, N_KEPT, N_PTX_SAN, N_PTX_POL,
-       N_PTX_POK, NODES };
+       N_PTX_POK, N_HOLD, NODES };
 static const struct { const char* prefix; u32 count; } NODE_ROWS[8] = {
     { "kt_sty_", 4 }, { "kt_map_", 4 }, { "kt_rate_", 5 }, { "kt_parts_", 4 }, { "kt_mdots_", 4 }, { "kt_klit_", 10 },
     { "kt_san_", 12 }, { "kt_pol_", 12 } };
 static const char* const NODE_ONE[NODES - N_STY_PIP] = {
     "kt_sty_pip", "kt_map_pip", "kt_rate_pip", "kt_clock", "kt_gpok", "kt_jub", "kt_jub_hit", "kt_mallet_pol",
     "kt_mallet_san", "kt_pkl_on", "kt_cyc8", "kt_cyc12", "kt_now", "kt_hint_hold", "kt_hint_ticks", "kt_hint_off",
-    "kt_pokw", "kt_pokb", "kt_kept", "kt_ptx_san", "kt_ptx_pol", "kt_ptx_pok" };
+    "kt_pokw", "kt_pokb", "kt_kept", "kt_ptx_san", "kt_ptx_pol", "kt_ptx_pok", "kt_hold" };
 static const char* const HINT_TEXT[3] = { "hold a key: the pokok", "no ticks: press play", "off: seq key starts it" };
 // The unit's letters are as tall as their placeholder (15 px here: about 14 px a letter, not 10) and a text wider than
 // the width it is set with loses its last letters with no mark (version 2 showed `hold a key: the pok`). So the
@@ -514,9 +549,9 @@ static void* page_make() {
     for (i = 0; i < 5u; ++i) if (i != 2u) pg_show(N_RATE + i, 0);
     for (i = 0; i < 10u; ++i) pg_show(N_KLIT + i, 0);
     for (i = 0; i < 12u; ++i) { pg_show(N_SAN + i, 0); pg_show(N_POL + i, 0); }
-    static const unsigned char HIDDEN[14] = { N_GPOK, N_JUB, N_JUB_HIT, N_PKL_ON, N_CYC8, N_CYC12, N_NOW, N_HINT_HOLD,
-                                              N_HINT_TICKS, N_HINT_OFF, N_POKW, N_POKB, N_KEPT, N_PTX_POK };
-    for (i = 0; i < 14u; ++i) pg_show(HIDDEN[i], 0);
+    static const unsigned char HIDDEN[15] = { N_GPOK, N_JUB, N_JUB_HIT, N_PKL_ON, N_CYC8, N_CYC12, N_NOW, N_HINT_HOLD,
+                                              N_HINT_TICKS, N_HINT_OFF, N_POKW, N_POKB, N_KEPT, N_PTX_POK, N_HOLD };
+    for (i = 0; i < 15u; ++i) pg_show(HIDDEN[i], 0);
     for (u32 h = 0; h < 3u; ++h) {                                    // set once, hidden with their placeholders
         pg.hint_said[h][0] = 1;                                       // nothing written yet
         pg_text(h, NODE_ONE[N_HINT_HOLD + h - N_STY_PIP], pg.hint_said[h], sizeof pg.hint_said[h], HINT_TEXT[h], HINT_ROOM, OP1F_CENTRE);
@@ -546,10 +581,11 @@ static u32 key_of(u32 degree, int rel) {                              // the gan
 static void page_frame() {
     u32 v0 = st.value[0], v1 = st.value[1], v2 = st.value[2], v3 = st.value[3];
     u32 pol_on = v3 != (u32)KC_SANGSIH_ONLY, san_on = v3 != (u32)KC_POLOS_ONLY, pokok_on = v3 == (u32)KC_BOTH_POKOK;
-    u32 running = P.running, holding = P.holding, live = running || holding;
+    u32 hold = hold_on;                                               // read once a frame (v5)
+    u32 running = P.running, waiting = P.holding || (hold && P.latch), live = running || waiting;   // waiting: a key held, or one held by hold (v5)
     u32 n = P.shown_n == 12u ? 12u : 8u, slot = P.shown_slot, steps = P.steps, pokok = P.shown_pokok;
     u32 degree = P.shown_degree;
-    u32 hint = (shown_how & (u32)OP1F_SHOWN_OFF) ? 2u : st.quiet >= (u32)QUIET_FRAMES ? 1u : (!pokok && !holding) ? 0u : (u32)HINT_NONE;
+    u32 hint = (shown_how & (u32)OP1F_SHOWN_OFF) ? 2u : st.quiet >= (u32)QUIET_FRAMES ? 1u : (!pokok && !waiting) ? 0u : (u32)HINT_NONE;
     // the four values: words, pips, map dots, PARTS' icon, the jublag
     pg_one_of(N_STY, 4, v0); pg_one_of(N_MAP, 4, v1); pg_one_of(N_RATE, 5, v2); pg_one_of(N_PARTS, 4, v3);
     pg_one_of(N_MDOTS, 4, v1);
@@ -616,6 +652,7 @@ static void page_frame() {
     clock_word(word, word + sizeof word - 1);
     pg_text(3, "kt_clock", pg.clock, sizeof pg.clock, word, CLOCK_ROOM, OP1F_RIGHT);
     pg_show(N_KEPT, st.tape && !st.keep_off);
+    pg_show(N_HOLD, hold);                                            // version 5: HOLD while hold is on
 }
 
 extern "C" void kotekan_frame(const Op1fFrame* now) OP1F_NAMED("kotekan_frame");
@@ -650,8 +687,14 @@ extern "C" void kotekan_frame(const Op1fFrame* now) {
     }
     live = word_of_values();
     tape_keep();
+    u32 h = hold_on;
+    if (h != st.hold_seen) {
+        st.hold_seen = h;
+        if (st.hold_lines < (u32)SAID_MOST) { ++st.hold_lines; op1f_log(3, LOG_FILE, 6, h ? "kotekan: hold on" : "kotekan: hold off"); }
+    }
     u32 seen = ticks;                                                 // a key held and no tick for half a second
-    if (seen != st.ticks_seen || !P.holding) { st.ticks_seen = seen; st.quiet = 0; }
+    u32 waiting = P.holding || (h && P.latch);                        // a key held, or a figure held (version 5)
+    if (seen != st.ticks_seen || !waiting) { st.ticks_seen = seen; st.quiet = 0; }
     else if (st.quiet < (u32)QUIET_FRAMES) ++st.quiet;
     if (pg.up) page_frame();                                          // every frame, shown or not: no stale first frame
     else if (now->page == CARD && now->canvas) paint(now->canvas);

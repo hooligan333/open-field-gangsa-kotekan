@@ -6,8 +6,8 @@ of Balinese kotekan around it. Polos is the lower part and sangsih the upper par
 works. It is made for the gangsa engine of this repository ([its guide](gangsa.md)) with a pelog or slendro tuning
 from the `tuning` pack.
 
-This guide is for version 3. What was tried on a unit is under [On the unit](#on-the-unit); the short version is in
-[the README](../README.md).
+This guide is for version 5, which adds [hold](#hold). Version 5 has not run on a unit; versions 1 to 3 did. What
+was tried on a unit is under [On the unit](#on-the-unit); the short version is in [the README](../README.md).
 
 ![kotekan's page on the unit's screen, waiting for a key](../media/kotekan-page.jpg)
 
@@ -39,6 +39,26 @@ once (two parts and the pokok); released ones may still ring and share the synth
 work alike, and every MIDI note 0-127 is taken. The figure goes out over MIDI as well, on the unit's own MIDI
 settings.
 
+## Hold
+
+On kotekan's page, **click the orange (fourth) knob**: press it in and let go without turning it. `HOLD` shows in red
+at the bottom of the page, and:
+
+- A key pressed and let go keeps the figure playing with no key down. A key held down carries on when let go.
+- Another key, pressed and let go, moves the figure to it, as a key held down would. In telu a key inside the three
+  tones already playing (E after C) keeps the same notes, as it does held down.
+- **Click again** to switch hold off. With no key down, every note ends at the click. With a key down, it plays on,
+  and letting go of it ends every note at once, as without hold.
+- Turning the orange knob still sets the parts; only a click switches hold. The click switches hold only while
+  kotekan's page is up; elsewhere it does what it always did.
+- Leaving the synth (the drum key, another instrument) or switching kotekan off ends every note at once and forgets
+  the key. `HOLD` stays on, so the next key pressed plays on.
+- Hold is off at every start and is not kept with the tape.
+
+![kotekan's page with hold on](../kotekan/pictures/kotekan-hold.png)
+
+*The page with hold on, as the pack draws it: a render on a computer, not a photo.*
+
 ## The page and the knobs (while the page is up)
 
 | Knob | Setting | Values |
@@ -47,6 +67,7 @@ settings.
 | ochre (second) | MAP | selisir `c d e g a`, tembung `f g a c d`, sunaren `g a b d e`, black keys |
 | grey (third) | RATE | 2, 3, 4, 6 or 8 steps to the tape's beat |
 | red (fourth) | PARTS | both, polos only, sangsih only, both + pokok (the pokok struck at the start of each cycle, an octave below the held key) |
+| red (fourth), a click | HOLD | on or off ([Hold](#hold)) |
 
 A knob stops at the ends of its list. A tape with no settings of kotekan's starts at telu, selisir, 4 steps a beat,
 both.
@@ -71,9 +92,11 @@ it shows:
   `no ticks: press play` when a key is held and no tick has come for half a second, `off: seq key starts it` while the
   sequencer is switched off.
 - `kept`, at the bottom, once the settings are kept with the tape.
+- `hold`, in red at the bottom, while hold is on.
 
 Where the picture cannot be made, the pack paints a plainer page on the base's blank page instead, with the same
-settings, lanes, keyboard and clock, and longer hints.
+settings, lanes, keyboard and clock, and longer hints; with hold on, its hint reads `hold on: the last key plays on`
+unless the switched-off or no-ticks hint shows.
 
 The settings are kept **with the tape** (as `kotekan_settings`, through open-field's level 7), not with the synth
 sound. A sequencer of this level has no way to know which synth slot is current, so a keep with the sound would read
@@ -192,11 +215,13 @@ multiple of the step's pulses. A key pressed between steps waits for the next on
 grid at once. When the tape starts (the clock turns to `tape`) or the count goes back, the grid starts again at that
 pulse. One limit: `pulse` gives the eighth but not which half of the beat. If you switch kotekan on while the tape is
 already playing, its cycles may start on the off-eighth until the tape is next started. Press play (or stop and
-play) once to lock it. If `pulse` stands still, the count keeps time.
+play) once to lock it. If `pulse` stands still, the count is meant to keep time, but with base 30 each repeated pulse
+starts the grid again. That should not arise: a tick comes with each pulse.
 
 With the tape stopped, the sequencer still ticks on the unit's own clock, and the page says `own` and the tempo; on
-the unit it read `OWN 100.00`. If no tick comes while a key is held, the page says `no ticks: press play`. Letting go
-always ends the notes at once, ticks or not.
+the unit it read `OWN 100.00`. If no tick comes while a key is held, the page says `no ticks: press play`. Without
+hold, letting go always ends the notes at once, ticks or not. With hold on, the click that switches hold off with no
+key down ends them at once, ticks or not.
 
 ## Limits
 
@@ -234,6 +259,12 @@ unit's log, its USB audio, and a webcam on the screen.
 - Seen whole through the webcam: `HOLD A KEY: THE POKOK`; `OFF: SEQ KEY STARTS IT`, under the unit's own `SEQ OFF`
   notice; `OWN 100.00` and `TAPE 100.00` at the right. The two photos in this guide are from that webcam.
 
+**Version 5** (hold, and version 4's mend) has not run on a unit. It was checked on the computer and in an emulator
+of the unit: there hold switched on and off by the orange click, `HOLD` showed and went at each click, the figure
+played on with no key down and moved to a new key, and every note ended at the click. In the case where version 3
+leaves a note on (version 4 under [Versions](#versions)), no note was left on. The emulator sends the click alone;
+pressing and turning the knob at once was not tried.
+
 **Not tried**: the figures step for step, as said. The tests judged nothing by ear: the recordings were checked by
 level, length and pitch.
 
@@ -244,6 +275,8 @@ level, length and pitch.
 | 1 | A page painted on the base's blank page. Ran on a unit on 2026-11-23 |
 | 2 | The page as a drawn picture; the same note code. Ran on a unit on 2026-11-25: all four styles played, and its hint was cut on the screen |
 | 3 | The page's texts only (2026-11-25): the hints stand centred between the lanes, the clock's word ends at the right edge, and `no clock yet` reads `no clock`. Seen whole on the unit the same day |
+| 4 | A mend (2026-12-04), not published alone. After a change of instrument (the drum key, then the synth key), a key held, and the sequencer key pressed while the figure played, version 3 stopped the figure and left one note on; letting go did not end it. Found in an emulator of the unit, not on a unit |
+| 5 | Hold, on the orange knob's click (2026-12-16), with version 4's mend. Not run on a unit |
 
 ## The source
 

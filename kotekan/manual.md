@@ -38,6 +38,21 @@ Polos plays at your velocity and sangsih an eighth softer.
 
 Let go of every key. Every note ends at once and nothing hangs. If you press a new key before the next step, the figure carries on toward it.
 
+## Hold
+
+`orange`
+
+1. On kotekan's page, click `orange`: press it and let go without turning it. **HOLD** shows at the bottom.
+2. Press a key and let it go. The figure plays on with no key down.
+3. Press another key to move the figure to it.
+4. Click `orange` again to switch hold off. With no key down, every note ends at the click. With a key down, the figure plays on until you let go.
+
+![kotekan's page with hold on: HOLD in red at the bottom, between KEPT and PARTS](pictures/kotekan-hold.png)
+
+The page as the pack draws it, rendered on a computer (not a photo).
+
+> Hold is off at every start and is not kept with the tape. Turning `orange` still picks the parts.
+
 ## Choose a style
 
 `blue`
@@ -91,6 +106,7 @@ Turn `orange` for the **PARTS**:
 - The clock at the top right: **TAPE** with the tape's tempo, **OWN** when the tape stands still, **MIDI** on a MIDI clock, and **NO CLOCK** before the first tick after power-on.
 - **NO TICKS: PRESS PLAY** when a key is held and no tick has come for half a second.
 - **KEPT** at the bottom, once the settings are kept with the tape.
+- **HOLD** at the bottom while hold is on.
 
 ## What is kept
 

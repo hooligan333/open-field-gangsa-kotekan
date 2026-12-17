@@ -1,4 +1,9 @@
 {"changes": [
+  {"version": 5, "date": "2026-12-16", "items": [
+    "Hold: on kotekan's page, click orange and HOLD shows. The last key keeps the figure playing with no key down; another key moves it.",
+    "Click orange again to switch hold off. With no key down every note ends at the click. Hold is off at every start.",
+    "Mended: after a change of instrument, the sequencer key pressed while a figure played could leave one note on."
+  ]},
   {"version": 3, "date": "2026-11-25", "items": [
     "Hold a key and kotekan weaves polos and sangsih around it; blue picks the style, ochre the map.",
     "grey sets 2 to 8 steps a beat; orange picks both parts, one part, or both with the pokok.",

@@ -89,6 +89,7 @@ All three with the `tuning` pack on gamelan / slendro. Played over MIDI by a scr
 2. **Hold a key.** It is the pokok, snapped to the nearest of the map's five keys. The figure starts at the next step.
 3. **Move to another key.** The new tone arrives at the start of the figure's next cycle, which falls on a beat (at 8 steps a beat, on a beat or its half). Press the key early in the cycle, so the style can head for it.
 4. **Let go of every key.** Every note ends at once.
+5. **Hold** (version 5): on kotekan's page, click the orange knob (press it and let go without turning it). `HOLD` shows, and the last key keeps the figure playing with no key down; another key moves it. Click again to switch hold off: with no key down every note ends at the click. Hold is off at every start.
 
 | Knob | Setting | Values |
 | --- | --- | --- |
@@ -96,6 +97,7 @@ All three with the `tuning` pack on gamelan / slendro. Played over MIDI by a scr
 | ochre (second) | MAP | selisir `c d e g a`, tembung `f g a c d`, sunaren `g a b d e`, black keys |
 | grey (third) | RATE | 2, 3, 4, 6 or 8 steps to the tape's beat |
 | red (fourth) | PARTS | both, polos only, sangsih only, both + pokok (the pokok struck an octave below at the start of each cycle) |
+| red (fourth), a click | HOLD | on or off |
 
 With the `tuning` pack on gamelan / pelog the first three maps are the pelog modes selisir, tembung and sunaren, and on a slendro tuning a map gives slendro's five tones. With no tuning the maps are pentatonic scales. The table of maps and tunings is in [the guide](docs/kotekan.md#maps-tunings-and-sounds).
 
@@ -107,6 +109,8 @@ With the `tuning` pack on gamelan / pelog the first three maps are the pelog mod
 
 - Version 2, whose note code is version 3's: picked from the sequencer list, with another sequencer pack on the unit too. The page is drawn, also with `+POKOK`. All four styles ran: every note was one of the map's five tones and on the step grid, none was refused, none came late, and the synth was silent when the keys were let go.
 - Version 3, which changes the page's texts only: it starts beside 15 other packs with no trouble line in the log, and `HOLD A KEY: THE POKOK`, `OFF: SEQ KEY STARTS IT`, `OWN 100.00` and `TAPE 100.00` stand whole on the screen. The three recordings were made with it, on open-field 0.21 (base 39).
+
+**Version 5 has not run on a unit.** It adds hold and mends a note that version 3 could leave on (found in an emulator of the unit; [the guide](docs/kotekan.md#versions) says when). It was checked on the computer, where the pack runs in a model of the base, and in an emulator of the unit: hold on and off by the orange click, `HOLD` on the screen, every note ended at the click, and the mend. With hold off it plays as version 3, apart from the mend. The emulator sent the click alone, so pressing and turning the knob at once was not tried, and no test of version 5 judged it by ear.
 
 **Not tried**: the figures step for step against the tables in the guide (on a unit that depends on when each key is pressed). The tests judged nothing by ear: the recordings were checked by level, length and pitch.
 
@@ -133,7 +137,7 @@ gangsa's ten sounds reach the sound list in two starts. At the first start with 
 | File | What |
 | --- | --- |
 | `gangsa.pack` | The gangsa pack, version 6 |
-| `kotekan.pack` | The kotekan pack, version 3 |
+| `kotekan.pack` | The kotekan pack, version 5 |
 | `source/gangsa/` | gangsa's source: the sound code (`gangsa_core.h`), the pack (`gangsa.cpp`), `recipe.json`, the page's picture and the ten sound files |
 | `source/kotekan/` | kotekan's source: the figures and the player (`kotekan_core.h`), the pack (`kotekan.cpp`), `recipe.json` and the page's picture |
 | [gangsa/manual.md](gangsa/manual.md) | gangsa's manual, card by card, as the install page shows it |

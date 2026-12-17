@@ -22,7 +22,7 @@ op1f_card_kotekan_level:
 .global op1f_card_kotekan
 .type op1f_card_kotekan, STT_OBJECT
 op1f_card_kotekan:
-    .long 0x44524143, 64, 7, 3
+    .long 0x44524143, 64, 7, 5
     .ascii "kotekan"
     .fill 9, 1, 0
     .long kotekan_frame
